@@ -11,6 +11,10 @@ class Event(models.Model):
         CANCELLED = "cancelled", "Cancelled"
         COMPLETED = "completed", "Completed"
 
+    class EventType(models.TextChoices):
+        STANDARD = "standard", "Standard"
+        MENTORSHIP = "mentorship", "Mentorship"
+
     title = models.CharField(max_length=255)
 
     image = models.ImageField(upload_to="events/", blank=True, null=True)
@@ -22,6 +26,13 @@ class Event(models.Model):
     end_date = models.DateTimeField()
 
     capacity = models.PositiveIntegerField()
+
+    # 0 means the event is free.
+    price = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+
+    event_type = models.CharField(
+        max_length=20, choices=EventType.choices, default=EventType.STANDARD
+    )
 
     status = models.CharField(
         max_length=20, choices=Status.choices, default=Status.DRAFT

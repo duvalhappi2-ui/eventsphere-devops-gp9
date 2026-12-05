@@ -13,11 +13,11 @@ class EventListCreateView(generics.ListCreateAPIView):
         "location",
         "organizer",
         "start_date",
+        "event_type",
     ]
 
     search_fields = [
         "title",
-        "description",
         "location",
     ]
 

@@ -12,11 +12,13 @@ class EventAdmin(admin.ModelAdmin):
         "start_date",
         "end_date",
         "capacity",
+        "price",
+        "event_type",
         "status",
     )
 
-    list_filter = ("status", "start_date")
+    list_filter = ("status", "event_type", "start_date")
 
-    search_fields = ("title", "location", "description")
+    search_fields = ("title", "location")
 
     ordering = ("-created_at",)

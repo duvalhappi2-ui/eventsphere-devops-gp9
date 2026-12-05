@@ -10,11 +10,13 @@ class EventSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "title",
-            "description",
+            "image",
             "location",
             "start_date",
             "end_date",
             "capacity",
+            "price",
+            "event_type",
             "status",
             "organizer",
             "created_at",
@@ -42,5 +44,8 @@ class EventSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 "Event capacity must be greater than zero."
             )
+
+        if attrs.get("price", 0) < 0:
+            raise serializers.ValidationError("Event price cannot be negative.")
 
         return attrs
