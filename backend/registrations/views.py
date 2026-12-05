@@ -1,4 +1,5 @@
 from django.contrib.auth import get_user_model
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from rest_framework import permissions, status
 from rest_framework.response import Response
@@ -8,6 +9,7 @@ from events.models import Event
 from users.permissions import IsParticipant
 
 from .models import Registration, Ticket
+from .qr import make_qr_png, make_ticket_token
 from .serializers import (
     AddParticipantSerializer,
     RegisterInputSerializer,
@@ -48,7 +50,9 @@ class RegisterToEventView(APIView):
         return Response(
             {
                 "registration": RegistrationSerializer(registration).data,
-                "ticket": TicketSerializer(registration.ticket).data,
+                "ticket": TicketSerializer(
+                    registration.ticket, context={"request": request}
+                ).data,
             },
             status=status.HTTP_201_CREATED,
         )
@@ -105,7 +109,8 @@ class MyTicketsView(APIView):
             registration__user=request.user,
             registration__status=Registration.Status.CONFIRMED,
         ).select_related("registration__event")
-        return Response(TicketSerializer(tickets, many=True).data)
+        serializer = TicketSerializer(tickets, many=True, context={"request": request})
+        return Response(serializer.data)
 
 
 class CancelRegistrationView(APIView):
@@ -131,3 +136,16 @@ class CancelRegistrationView(APIView):
         registration.status = Registration.Status.CANCELLED
         registration.save(update_fields=["status"])
         return Response(RegistrationSerializer(registration).data)
+
+
+class TicketQRCodeView(APIView):
+    """GET /api/tickets/<ticket_code>/qr/ - PNG QR code (ticket owner only)."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, ticket_code):
+        ticket = get_object_or_404(
+            Ticket, ticket_code=ticket_code, registration__user=request.user
+        )
+        png = make_qr_png(make_ticket_token(ticket))
+        return HttpResponse(png, content_type="image/png")

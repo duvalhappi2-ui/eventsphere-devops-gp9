@@ -1,9 +1,11 @@
+from django.core import signing
 from rest_framework import status
 from rest_framework.test import APITestCase
 
 from events.models import Event
 
 from .models import Registration, Ticket
+from .qr import make_ticket_token, read_ticket_token
 from .testing import make_event, make_user
 
 
@@ -148,3 +150,41 @@ class OrganizerRegistrationsTests(APITestCase):
     def test_add_unknown_user_404(self):
         self.client.force_authenticate(self.organizer)
         self.assertEqual(self.client.post(self.url, {"username": "ghost"}).status_code, 404)
+
+
+class QRCodeTests(APITestCase):
+    def setUp(self):
+        self.organizer = make_user("org", role="organizer")
+        self.alice = make_user("alice")
+        self.event = make_event(self.organizer)
+        self.client.force_authenticate(self.alice)
+        self.client.post(f"/api/events/{self.event.id}/register/")
+        self.ticket = Ticket.objects.get(registration__user=self.alice)
+        self.url = f"/api/tickets/{self.ticket.ticket_code}/qr/"
+
+    def test_token_round_trip(self):
+        token = make_ticket_token(self.ticket)
+        # The token is signed: it is not just the raw ticket code.
+        self.assertNotEqual(token, str(self.ticket.ticket_code))
+        self.assertIn(":", token)
+        self.assertEqual(read_ticket_token(token), str(self.ticket.ticket_code))
+
+    def test_tampered_token_rejected(self):
+        token = make_ticket_token(self.ticket)
+        with self.assertRaises(signing.BadSignature):
+            read_ticket_token(token[:-2] + "xx")
+
+    def test_owner_gets_png(self):
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "image/png")
+        self.assertTrue(response.content.startswith(b"\x89PNG"))
+
+    def test_other_user_cannot_get_qr(self):
+        self.client.force_authenticate(make_user("bob"))
+        self.assertEqual(self.client.get(self.url).status_code, 404)
+
+    def test_ticket_serializer_has_qr_url(self):
+        tickets = self.client.get("/api/my-tickets/").data
+        self.assertTrue(tickets[0]["qr_url"].endswith(self.url))
+        self.assertTrue(tickets[0]["qr_url"].startswith("http"))

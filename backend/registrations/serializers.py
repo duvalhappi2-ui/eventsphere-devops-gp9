@@ -1,3 +1,4 @@
+from django.urls import reverse
 from rest_framework import serializers
 
 from .models import Registration, Ticket
@@ -14,14 +15,20 @@ class TicketSerializer(serializers.ModelSerializer):
     event_start = serializers.DateTimeField(
         source="registration.event.start_date", read_only=True
     )
+    qr_url = serializers.SerializerMethodField()
 
     class Meta:
         model = Ticket
         fields = [
-            "ticket_code", "issued_at", "is_checked_in", "checked_in_at",
+            "ticket_code", "qr_url", "issued_at", "is_checked_in", "checked_in_at",
             "registration_id", "status",
             "event_id", "event_title", "event_location", "event_start",
         ]
+
+    def get_qr_url(self, ticket):
+        url = reverse("ticket-qr", args=[ticket.ticket_code])
+        request = self.context.get("request")
+        return request.build_absolute_uri(url) if request else url
 
 
 class RegistrationSerializer(serializers.ModelSerializer):
