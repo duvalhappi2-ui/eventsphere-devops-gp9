@@ -2,6 +2,8 @@ from django.contrib.auth import get_user_model
 from django.db.models import Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema
 from rest_framework import permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -35,6 +37,7 @@ class RegisterToEventView(APIView):
 
     permission_classes = [permissions.IsAuthenticated, IsParticipant]
 
+    @extend_schema(request=RegisterInputSerializer, responses={201: OpenApiTypes.OBJECT})
     def post(self, request, event_id):
         event = get_object_or_404(Event, pk=event_id)
         data = RegisterInputSerializer(data=request.data)
@@ -75,11 +78,13 @@ class EventRegistrationsView(APIView):
             self.permission_denied(request, "Only the event organizer can do this.")
         return event
 
+    @extend_schema(responses=RegistrationSerializer(many=True))
     def get(self, request, event_id):
         event = self.get_event(request, event_id)
         registrations = event.registrations.select_related("user", "ticket")
         return Response(RegistrationSerializer(registrations, many=True).data)
 
+    @extend_schema(request=AddParticipantSerializer, responses={201: RegistrationSerializer})
     def post(self, request, event_id):
         event = self.get_event(request, event_id)
         data = AddParticipantSerializer(data=request.data)
@@ -106,6 +111,7 @@ class MyTicketsView(APIView):
 
     permission_classes = [permissions.IsAuthenticated]
 
+    @extend_schema(responses=TicketSerializer(many=True))
     def get(self, request):
         tickets = Ticket.objects.filter(
             registration__user=request.user,
@@ -120,6 +126,7 @@ class CancelRegistrationView(APIView):
 
     permission_classes = [permissions.IsAuthenticated]
 
+    @extend_schema(request=None, responses=RegistrationSerializer)
     def post(self, request, pk):
         registration = get_object_or_404(Registration, pk=pk, user=request.user)
 
@@ -145,6 +152,7 @@ class TicketQRCodeView(APIView):
 
     permission_classes = [permissions.IsAuthenticated]
 
+    @extend_schema(responses={(200, "image/png"): OpenApiTypes.BINARY})
     def get(self, request, ticket_code):
         ticket = get_object_or_404(
             Ticket, ticket_code=ticket_code, registration__user=request.user
@@ -158,6 +166,7 @@ class AssignMentorsView(APIView):
 
     permission_classes = [permissions.IsAuthenticated]
 
+    @extend_schema(request=None, responses=MentorAssignmentSerializer(many=True))
     def post(self, request, event_id):
         event = get_object_or_404(Event, pk=event_id)
         if event.organizer_id != request.user.id:
@@ -180,6 +189,7 @@ class MentorAssignmentsView(APIView):
 
     permission_classes = [permissions.IsAuthenticated]
 
+    @extend_schema(responses=MentorAssignmentSerializer(many=True))
     def get(self, request, event_id):
         event = get_object_or_404(Event, pk=event_id)
         assignments = MentorAssignment.objects.filter(event=event).select_related(

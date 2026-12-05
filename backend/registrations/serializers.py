@@ -25,7 +25,7 @@ class TicketSerializer(serializers.ModelSerializer):
             "event_id", "event_title", "event_location", "event_start",
         ]
 
-    def get_qr_url(self, ticket):
+    def get_qr_url(self, ticket) -> str:
         url = reverse("ticket-qr", args=[ticket.ticket_code])
         request = self.context.get("request")
         return request.build_absolute_uri(url) if request else url

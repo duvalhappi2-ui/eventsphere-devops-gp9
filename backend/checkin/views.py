@@ -3,6 +3,8 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema
 from rest_framework import permissions, serializers, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -39,6 +41,7 @@ class ScanTicketView(APIView):
 
     permission_classes = [permissions.IsAuthenticated, IsOrganizer]
 
+    @extend_schema(request=ScanInputSerializer, responses=OpenApiTypes.OBJECT)
     def post(self, request):
         data = ScanInputSerializer(data=request.data)
         data.is_valid(raise_exception=True)
@@ -105,6 +108,7 @@ class AttendanceView(APIView):
 
     permission_classes = [permissions.IsAuthenticated]
 
+    @extend_schema(responses=OpenApiTypes.OBJECT)
     def get(self, request, event_id):
         event = get_object_or_404(Event, pk=event_id)
         if event.organizer_id != request.user.id:
