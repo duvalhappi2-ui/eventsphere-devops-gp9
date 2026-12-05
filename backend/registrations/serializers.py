@@ -1,7 +1,7 @@
 from django.urls import reverse
 from rest_framework import serializers
 
-from .models import Registration, Ticket
+from .models import MentorAssignment, Registration, Ticket
 
 
 class TicketSerializer(serializers.ModelSerializer):
@@ -59,3 +59,16 @@ class AddParticipantSerializer(serializers.Serializer):
 
     username = serializers.CharField()
     is_mentor = serializers.BooleanField(default=False)
+
+
+class MentorAssignmentSerializer(serializers.ModelSerializer):
+    mentor_username = serializers.CharField(source="mentor.username", read_only=True)
+    student_username = serializers.CharField(source="student.username", read_only=True)
+
+    class Meta:
+        model = MentorAssignment
+        fields = [
+            "id", "event", "mentor", "mentor_username",
+            "student", "student_username", "assigned_at",
+        ]
+        read_only_fields = fields

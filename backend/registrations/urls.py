@@ -1,8 +1,10 @@
 from django.urls import path
 
 from .views import (
+    AssignMentorsView,
     CancelRegistrationView,
     EventRegistrationsView,
+    MentorAssignmentsView,
     MyTicketsView,
     RegisterToEventView,
     TicketQRCodeView,
@@ -18,4 +20,8 @@ urlpatterns = [
          name="registration-cancel"),
     path("tickets/<uuid:ticket_code>/qr/", TicketQRCodeView.as_view(),
          name="ticket-qr"),
+    path("events/<int:event_id>/assign-mentors/", AssignMentorsView.as_view(),
+         name="event-assign-mentors"),
+    path("events/<int:event_id>/mentor-assignments/", MentorAssignmentsView.as_view(),
+         name="event-mentor-assignments"),
 ]

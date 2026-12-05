@@ -4,8 +4,9 @@ from rest_framework.test import APITestCase
 
 from events.models import Event
 
-from .models import Registration, Ticket
+from .models import MentorAssignment, Registration, Ticket
 from .qr import make_ticket_token, read_ticket_token
+from .services import register_user
 from .testing import make_event, make_user
 
 
@@ -188,3 +189,70 @@ class QRCodeTests(APITestCase):
         tickets = self.client.get("/api/my-tickets/").data
         self.assertTrue(tickets[0]["qr_url"].endswith(self.url))
         self.assertTrue(tickets[0]["qr_url"].startswith("http"))
+
+
+class MentorshipTests(APITestCase):
+    def setUp(self):
+        self.organizer = make_user("org", role="organizer")
+        self.event = make_event(self.organizer, event_type="mentorship")
+        self.mentors = [make_user(f"mentor{i}") for i in range(2)]
+        self.students = [make_user(f"student{i}") for i in range(5)]
+        for mentor in self.mentors:
+            register_user(self.event, mentor, is_mentor=True, added_by_organizer=True)
+        for student in self.students:
+            register_user(self.event, student, added_by_organizer=True)
+        self.assign_url = f"/api/events/{self.event.id}/assign-mentors/"
+        self.list_url = f"/api/events/{self.event.id}/mentor-assignments/"
+
+    def test_round_robin_distribution(self):
+        self.client.force_authenticate(self.organizer)
+        response = self.client.post(self.assign_url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data), 5)
+        counts = {
+            m.username: MentorAssignment.objects.filter(mentor=m).count()
+            for m in self.mentors
+        }
+        self.assertEqual(counts, {"mentor0": 3, "mentor1": 2})
+        pair = MentorAssignment.objects.get(student=self.students[1])
+        self.assertEqual(pair.mentor, self.mentors[1])
+
+    def test_reassign_replaces_previous_and_skips_cancelled(self):
+        self.client.force_authenticate(self.organizer)
+        self.client.post(self.assign_url)
+        Registration.objects.filter(user=self.students[0]).update(status="cancelled")
+        self.client.post(self.assign_url)
+        self.assertEqual(MentorAssignment.objects.filter(event=self.event).count(), 4)
+        self.assertFalse(MentorAssignment.objects.filter(student=self.students[0]).exists())
+
+    def test_no_mentors(self):
+        event = make_event(self.organizer, event_type="mentorship", title="Empty")
+        self.client.force_authenticate(self.organizer)
+        response = self.client.post(f"/api/events/{event.id}/assign-mentors/")
+        self.assertEqual(response.data["code"], "no_mentors")
+
+    def test_only_mentorship_events(self):
+        event = make_event(self.organizer, title="Standard")
+        self.client.force_authenticate(self.organizer)
+        response = self.client.post(f"/api/events/{event.id}/assign-mentors/")
+        self.assertEqual(response.data["code"], "not_mentorship")
+
+    def test_only_organizer_can_assign(self):
+        self.client.force_authenticate(self.mentors[0])
+        self.assertEqual(self.client.post(self.assign_url).status_code, 403)
+
+    def test_list_visibility(self):
+        self.client.force_authenticate(self.organizer)
+        self.client.post(self.assign_url)
+        self.assertEqual(len(self.client.get(self.list_url).data), 5)
+
+        self.client.force_authenticate(self.mentors[1])
+        self.assertEqual(len(self.client.get(self.list_url).data), 2)
+
+        self.client.force_authenticate(self.students[0])
+        data = self.client.get(self.list_url).data
+        self.assertEqual(len(data), 1)
+        self.assertEqual(data[0]["mentor_username"], "mentor0")
+
+        self.client.force_authenticate(make_user("stranger"))
+        self.assertEqual(self.client.get(self.list_url).data, [])

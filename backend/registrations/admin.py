@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Registration, Ticket
+from .models import MentorAssignment, Registration, Ticket
 
 
 @admin.register(Registration)
@@ -15,3 +15,9 @@ class TicketAdmin(admin.ModelAdmin):
     list_display = ("ticket_code", "registration", "is_checked_in", "checked_in_at")
     list_filter = ("is_checked_in",)
     readonly_fields = ("ticket_code",)
+
+
+@admin.register(MentorAssignment)
+class MentorAssignmentAdmin(admin.ModelAdmin):
+    list_display = ("event", "mentor", "student", "assigned_at")
+    search_fields = ("event__title", "mentor__username", "student__username")

@@ -1,4 +1,5 @@
 from django.contrib.auth import get_user_model
+from django.db.models import Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from rest_framework import permissions, status
@@ -8,15 +9,16 @@ from rest_framework.views import APIView
 from events.models import Event
 from users.permissions import IsParticipant
 
-from .models import Registration, Ticket
+from .models import MentorAssignment, Registration, Ticket
 from .qr import make_qr_png, make_ticket_token
 from .serializers import (
     AddParticipantSerializer,
+    MentorAssignmentSerializer,
     RegisterInputSerializer,
     RegistrationSerializer,
     TicketSerializer,
 )
-from .services import RegistrationError, register_user
+from .services import RegistrationError, assign_mentors, register_user
 
 User = get_user_model()
 
@@ -149,3 +151,42 @@ class TicketQRCodeView(APIView):
         )
         png = make_qr_png(make_ticket_token(ticket))
         return HttpResponse(png, content_type="image/png")
+
+
+class AssignMentorsView(APIView):
+    """POST /api/events/<id>/assign-mentors/ - event organizer only."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, event_id):
+        event = get_object_or_404(Event, pk=event_id)
+        if event.organizer_id != request.user.id:
+            self.permission_denied(request, "Only the event organizer can do this.")
+
+        try:
+            assignments = assign_mentors(event)
+        except RegistrationError as error:
+            return error_response(error)
+
+        return Response(MentorAssignmentSerializer(assignments, many=True).data)
+
+
+class MentorAssignmentsView(APIView):
+    """GET /api/events/<id>/mentor-assignments/
+
+    The organizer sees every pair; a participant only sees the pairs
+    they are part of (their mentor, or their students).
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, event_id):
+        event = get_object_or_404(Event, pk=event_id)
+        assignments = MentorAssignment.objects.filter(event=event).select_related(
+            "mentor", "student"
+        )
+        if event.organizer_id != request.user.id:
+            assignments = assignments.filter(
+                Q(mentor=request.user) | Q(student=request.user)
+            )
+        return Response(MentorAssignmentSerializer(assignments, many=True).data)

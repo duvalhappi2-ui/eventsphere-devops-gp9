@@ -58,3 +58,34 @@ class Ticket(models.Model):
 
     def __str__(self):
         return str(self.ticket_code)
+
+
+class MentorAssignment(models.Model):
+    """Links a student to a mentor inside a mentorship event."""
+
+    event = models.ForeignKey(
+        Event, on_delete=models.CASCADE, related_name="mentor_assignments"
+    )
+    mentor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="mentees",
+    )
+    student = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="mentors",
+    )
+    assigned_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["mentor__username", "student__username"]
+        constraints = [
+            # A student has exactly one mentor per event.
+            models.UniqueConstraint(
+                fields=["event", "student"], name="one_mentor_per_student"
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.mentor} mentors {self.student} ({self.event})"
