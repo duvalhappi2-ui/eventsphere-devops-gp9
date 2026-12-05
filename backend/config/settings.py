@@ -34,6 +34,7 @@ INSTALLED_APPS = [
     "events",
     "registrations",
     "notifications",
+    "checkin",
 ]
 
 MIDDLEWARE = [
